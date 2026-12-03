@@ -191,6 +191,7 @@ python -m pytest                            # needs: python -m playwright instal
 
 * **LM Studio port is 1235.** A red dot in the header means LM Studio is not reachable or the model is not loaded.
 * **`av<19`:** faster-whisper 1.2.x calls `av.open(..., metadata_errors=...)`, which PyAV 19 removed.
+* **A stray `</think>` in the reply (Qwen 3.8 27B UD-Q3_K_XL):** with reasoning off, the model sometimes writes a draft, a closing `</think>` and the answer again, and LM Studio leaves all of it in the content. `agent.py` keeps only the text after the last closing tag (`strip_reasoning`, `tests/test_reasoning_leak.py`).
 * **Windows console and Cyrillic:** set `PYTHONIOENCODING=utf-8` when printing Bulgarian text from scripts.
 * **`setup_db.py` while the server runs:** the server keeps working, but all reservations are gone.
 * Evals switch the model in LM Studio; a running app server keeps showing its own active model until the next switch. Do not chat with the app while evals run.

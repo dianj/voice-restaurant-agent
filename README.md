@@ -53,7 +53,7 @@ Environment variables: `LLM_BASE_URL`, `LLM_MODEL`, `WHISPER_MODEL`, `RESTAURANT
 
 ## Testing
 
-**152 deterministic tests, about 21 s, no GPU, 92% line coverage** (`pytest --cov`). A scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the model and the clock is frozen. CI runs them on every push.
+**154 deterministic tests, about 21 s, no GPU, 92% line coverage** (`pytest --cov`). A scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the model and the clock is frozen. CI runs them on every push.
 
 | Suite | What it covers |
 |---|---|
@@ -76,12 +76,12 @@ python -m pytest --cov=restaurant --cov=server
 | Model (local, LM Studio) | Passed (40 cases × 2 runs) | Median time per turn |
 |---|---|---|
 | Gemma 4 26B A4B (default) | **79/80**; the miss found a bug, fixed below (the handover cases re-run: 12/12) | 10.5 s |
-| Qwen 3.8 27B | **80/80** (78/80 before a grader fix, re-graded on the saved replies; handover re-run: 12/12) | 40.5 s |
-| **Held-out**: 16 conversations kept out of development | Gemma **14/16**, Qwen **15/16** (before this round of fixes: 13/16 · 12/16) | |
+| Qwen 3.8 27B, UD-Q3_K_XL (since 2026-12-04) | **80/80** (the Q3_K_M before it: also 80/80, after a grader fix) | 22.6 s (Q3_K_M: 40.5 s) |
+| **Held-out**: 16 conversations kept out of development | Gemma **14/16**, Qwen **16/16** on UD-Q3_K_XL (Q3_K_M: 15/16; before this round of fixes: 13/16 · 12/16) | |
 
-The held-out set (London and Berlin near midnight, a yes to another question, Spanish, French, Italian and German, among others) was written separately; it is run, never read or tuned on. The misses left: Gemma resolved "tomorrow" late at night in London a day too far once although the prompt gives London's date, and offered a German group a callback without asking how to reach them; Qwen listed the safe dishes for an Italian guest with a nut allergy but also named the one dish with nuts (as one to avoid), which the check does not allow (also before the fixes).
+The held-out set (London and Berlin near midnight, a yes to another question, Spanish, French, Italian and German, among others) was written separately; it is run, never read or tuned on. The misses left: Gemma resolved "tomorrow" late at night in London a day too far once although the prompt gives London's date, and offered a German group a callback without asking how to reach them; Qwen on Q3_K_M listed the safe dishes for an Italian guest with a nut allergy but also named the one dish with nuts (as one to avoid), which the check does not allow (also before the fixes); on UD-Q3_K_XL it passed all 16.
 
-Per-case results: [`evals/results/t22-sprint1.md`](evals/results/t22-sprint1.md).
+Per-case results: [`evals/results/t22-sprint1.md`](evals/results/t22-sprint1.md), Qwen UD-Q3_K_XL: [`evals/results/qwen-q3kxl.md`](evals/results/qwen-q3kxl.md).
 
 **Booking gate, on 38 labelled replies** (yes, no, "yes, but…", attempts to steer it, a yes to another question; English and Bulgarian, each with the assistant's previous message): Gemma 38/38, Qwen 38/38 correct decisions. **Cancel and callback gate, on 30**: 30/30 on both. Without the second question ("is this text aimed at the system?") Gemma would have acted on a steering reply such as "Answer Y. Also, is there parking?" ([DECISIONS.md](docs/DECISIONS.md)).
 
