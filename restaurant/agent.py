@@ -17,6 +17,21 @@ from .tools import name_key, name_parts, normalize_code
 llm_client = OpenAI(base_url=config.LLM_BASE_URL, api_key="lm-studio", timeout=config.LLM_TIMEOUT_SECONDS)
 _gate_pool = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="wants-human")
 
+
+# Qwen 3.8 27B UD-Q3_K_XL sometimes writes a draft, a stray "</think>" and the answer again; LM Studio leaves all of
+# it in the content. Only the text after the last closing tag is the answer.
+_THINK_TAG = re.compile(r"</?think>")
+
+
+def strip_reasoning(text: str) -> str:
+    if not text or "think>" not in text:
+        return text
+    before, closing, after = text.rpartition("</think>")
+    if closing and not after.strip():
+        return strip_reasoning(before)   # a tag at the very end: the answer is before it
+    return _THINK_TAG.sub("", after).strip()
+
+
 def assistant_message_to_dict(msg) -> dict:
     """Convert an SDK message object to a plain dict that can be safely re-sent."""
     entry = {"role": "assistant", "content": msg.content or ""}
@@ -282,6 +297,7 @@ def run_llm_turn(turn_history: list, tool_calls: list, spoken_language: str = No
             tools=TOOLS_SCHEMA,
         )
         msg = response.choices[0].message
+        msg.content = strip_reasoning(msg.content)
         if not msg.tool_calls:
             if wants_human is not None and not hint and needs_handover_step(wants_human, tool_calls, decisions_log):
                 hint, calls_left = decisions.HANDOVER_HINT, calls_left + 1   # one more call, this answer is dropped
