@@ -186,6 +186,14 @@ def alternative_times(conn, restaurant, day: str, wanted: int, guests: int, limi
 
 
 CODE_DIGITS = "23456789"
+_code_rng: random.Random = random.SystemRandom()
+
+
+def seed_codes(seed: str | None) -> None:
+    """Evals only: repeatable codes for one case (a code is in the tool result the model reads next, so a recorded
+    tape needs the same code on every run). None restores unpredictable codes."""
+    global _code_rng
+    _code_rng = random.SystemRandom() if seed is None else random.Random(seed)
 
 
 def new_code(conn) -> str:
@@ -194,7 +202,7 @@ def new_code(conn) -> str:
     No dash: in evals the model dropped the dash of 'R-34LST' when reading the code back. The digit lets the
     voice module recognise codes in a reply without matching ordinary words.
     """
-    rng = random.SystemRandom()
+    rng = _code_rng
     while True:
         chars = [rng.choice(CODE_ALPHABET) for _ in range(4)] + [rng.choice(CODE_DIGITS)]
         rng.shuffle(chars)

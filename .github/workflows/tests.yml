@@ -42,6 +42,39 @@ jobs:
       - name: Run tests with coverage
         run: python -m pytest -v --cov=restaurant --cov=server --cov-report=term-missing
 
+  # Real model answers, recorded once with LM Studio (evals/recordings/), replayed here without a GPU: with the model's
+  # answers held fixed, the agent loop, the booking rules, the checks in code, the calibrated gates and the graders
+  # must give the recorded outcomes. A request that is not on the tape (a prompt, a tool schema or a tool result
+  # changed) fails the job until the tape is recorded again. Voice evals are not on the tape (no TTS or Whisper here).
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            requirements.lock
+            requirements-dev.txt
+
+      - name: Install dependencies
+        run: |
+          pip install --require-hashes -r requirements.lock
+          pip install -r requirements-dev.txt
+
+      - name: Replay the recorded Gemma run
+        run: python evals/run_evals.py --replay evals/recordings/gemma.json --output replay --results-dir replay-results
+
+      - name: Upload the replay report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: replay-report
+          path: replay-results/
+
   docker:
     runs-on: ubuntu-latest
     timeout-minutes: 20
