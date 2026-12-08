@@ -2,6 +2,10 @@
 
 [![tests](https://github.com/dianj/voice-restaurant-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/dianj/voice-restaurant-agent/actions/workflows/tests.yml) ![Python 3.12](https://img.shields.io/badge/python-3.12-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
+> **Complete portfolio demo** · verified 2026-12-08: 181 tests, 92 % line coverage, ruff clean; real-model evals
+> Gemma 4 26B **120/120**, Qwen 3.8 27B **118/120** (40 cases × 3 runs), spoken requests 20/20 on each; CI replays
+> recorded model answers without a GPU.
+
 A voice and text AI concierge for a restaurant group. Guests speak or type in English, Bulgarian, German, Spanish, French or Italian. The agent finds restaurants, answers menu and allergen questions, and books, changes or cancels tables. A staff view shows reservations as they are made.
 
 The LLM runs locally in LM Studio and works only through validated tools: it cannot invent a free table or a dish, because availability, menus and bookings come from SQLite through rules written in Python.
@@ -49,17 +53,25 @@ The LLM runs locally in LM Studio and works only through validated tools: it can
 
 4. The staff view asks for the staff token: it is printed in the server console at start (or set `STAFF_TOKEN`).
 
+**Docker:** `docker compose up --build` builds an image (non-root, Whisper downloaded at build, dependencies installed
+from the hashed lock) and serves it on `http://127.0.0.1:8000`; LM Studio stays on the host
+(`host.docker.internal:1235`), reservations live in a named volume. `GET /api/health` reports the database, the model
+and the voice stack (503 when the database cannot be read). Installing from the lock outside Docker:
+`pip install --require-hashes -r requirements.lock` ([SECURITY.md](SECURITY.md)).
+
 Environment variables: `LLM_BASE_URL`, `LLM_MODEL`, `WHISPER_MODEL`, `RESTAURANT_DB_PATH`, `STAFF_TOKEN`, `CHAT_PER_MINUTE`, `MAX_AUDIO_SECONDS`.
 
 ## Testing
 
-**154 deterministic tests, about 21 s, no GPU, 92% line coverage** (`pytest --cov`). A scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the model and the clock is frozen. CI runs them on every push.
+**181 deterministic tests, about 24 s, no GPU, 92 % line coverage** (`pytest --cov`). A scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the model and the clock is frozen. CI runs them on every push.
 
 | Suite | What it covers |
 |---|---|
 | `tests/test_tools.py` (25) | Booking rules (hours, last seating, past dates, 2-hour overlaps, alternatives), changes that do not count the booking itself, ownership checks (a misheard surname on voice only, never another person's name), added names and change history, callback requests, search and price sorting, allergen filtering, menus and allergens per language, deterministic data |
 | `tests/test_api.py` (19) | Full turns over HTTP, booking refused without the guest's yes, a repeated identical call run only once, session isolation, recovery from an LLM outage, internal errors hidden from the guest, tool-loop limit, history trimming, model switching, the chosen speech language |
 | `tests/test_clock.py` (7) | Local time per city (19:00 in Sofia is 17:00 in London; after midnight in Sofia it is still the 25th in London), the prompt's date per time zone, UTC timestamps, no naive `now()` in the package |
+| `tests/test_health.py` (2), `tests/test_supply_chain.py` (3) | Health with the database read-only (503 and no file created when it is missing); the lock in step with `requirements.txt`, hashes on every pin |
+| `tests/test_replay.py` (4), `tests/test_eval_stats.py` (7), `tests/test_speech_scoring.py` (11) | Record and replay of model answers, repeatable reservation codes for a tape, Wilson intervals and pass^k, word error rate with spelled codes and times |
 | `tests/test_access.py` (10) | Staff token, no notes for a code alone, cookieless resets, request limits per address, health without the LLM address, the 60 s recording cap on a real 90 s file |
 | `tests/test_booking_gate.py` (21), `tests/test_wants_human_gate.py` (8), `tests/decide/` (23) | The gates: policy bands, a yes to another question, only the last offer, two-step cancel and callback, calibration CLI |
 | `tests/test_voice.py` (22) | Speech language limited to the six supported ones, short Spanish, French and Italian replies with their own voice, the guest's choice skipping detection, Whisper loaded once on the CPU, the TTS voice for a typed conversation, Markdown not read aloud and reservation codes spelled out, TTS voice per language and gender, retries and a timeout per attempt (fake Whisper and edge-tts, no network) |
@@ -73,11 +85,34 @@ python -m pytest --cov=restaurant --cov=server
 
 **LLM evals: does the real model behave?** `python evals/run_evals.py` runs 40 conversations in English, Bulgarian, German, Spanish, French and Italian against the model in LM Studio, each on fresh data with all gates on, graded on the reservations in the database, the tool calls and the reply.
 
-| Model (local, LM Studio) | Passed (40 cases × 2 runs) | Median time per turn |
-|---|---|---|
-| Gemma 4 26B A4B (default) | **79/80**; the miss found a bug, fixed below (the handover cases re-run: 12/12) | 10.5 s |
-| Qwen 3.8 27B, UD-Q3_K_XL (since 2026-12-04) | **80/80** (the Q3_K_M before it: also 80/80, after a grader fix) | 22.6 s (Q3_K_M: 40.5 s) |
-| **Held-out**: 16 conversations kept out of development | Gemma **14/16**, Qwen **16/16** on UD-Q3_K_XL (Q3_K_M: 15/16; before this round of fixes: 13/16 · 12/16) | |
+| Model (local, LM Studio) | Passed (40 cases × 3 runs) | 95 % interval (Wilson) | Every run of a case passed (pass^3) | Median time per turn |
+|---|---|---|---|---|
+| Gemma 4 26B A4B (default) | **120/120** | 97–100 % | 40/40 | 6.3 s |
+| Qwen 3.8 27B, UD-Q3_K_XL | **118/120** | 94–100 % | 38/40 | 10.2 s |
+| **Held-out**: 16 conversations kept out of development (2026-12-04) | Gemma **14/16**, Qwen **16/16** (Q3_K_M: 15/16; before the Sprint 1 fixes: 13/16 · 12/16) | | | |
+
+Measured 2026-12-08 ([Gemma](evals/results/t22-s2-gemma.md), [Qwen](evals/results/t22-s2-qwen.md)); the times are
+lower than in earlier runs (10.5 s and 22.6 s) because the model now runs fully on the GPU, a machine setting, not a
+code change. Qwen's two misses: once it asked "Shall I go ahead?" before adding a second name to a booking (the check
+expects the name added in that turn), and once a callback request was not saved; the agent told the guest it could
+not confirm it instead of claiming it was passed on. With about forty cases the interval is wide: one or two cases
+between versions are within noise.
+
+**Spoken requests** (`python evals/voice_evals.py`): ten of those cases (six English, four Bulgarian) with the guest's
+last message synthesised in a male and a female voice (edge-tts, a reservation code spelled letter by letter), run
+through the app's own Whisper (`large-v3-turbo`, CPU) and graded by the same checks: Gemma **20/20**, Qwen **20/20**. Speech
+recognition on that audio: word error rate 11.3 % in English and 13.3 % in Bulgarian; the language detected right
+20/20; times heard right 11/12; codes heard right 5/8, the weakest link. Whisper heard the "R" as a word ("or 5.7
+NVQ", "our J8RZ3"): the code lookup ignores a missing R and stray punctuation, so both were found, and changing a
+booking still needs the name; "our J8 or Z3" matched nothing, and the agent asked the guest to repeat the code
+([report with every transcript](evals/results/t22-s2-voice.md)).
+
+**Replayed in CI without a GPU:** Gemma's answers for the 40 text cases, the gates' included, are recorded in
+[`evals/recordings/gemma.json`](evals/recordings/gemma.json) (`--record`; reservation codes are seeded per case so the
+tool results repeat). The CI job `replay` runs the same cases against that tape (`--replay`): with the model's answers
+held fixed, the agent loop, the booking rules, the checks in code, the gates and the graders must give the recorded
+outcomes (40/40), and a request that changed (a prompt, a tool schema, a tool result) fails the job until the tape is
+recorded again. The spoken cases are not on the tape (no speech services in CI).
 
 The held-out set (London and Berlin near midnight, a yes to another question, Spanish, French, Italian and German, among others) was written separately; it is run, never read or tuned on. The misses left: Gemma resolved "tomorrow" late at night in London a day too far once although the prompt gives London's date, and offered a German group a callback without asking how to reach them; Qwen on Q3_K_M listed the safe dishes for an Italian guest with a nut allergy but also named the one dish with nuts (as one to avoid), which the check does not allow (also before the fixes); on UD-Q3_K_XL it passed all 16.
 
@@ -105,14 +140,19 @@ Writing the evals found real problems, now fixed: a guest naming a restaurant le
 | `restaurant/voice.py` | Speech-to-text and text-to-speech |
 | `restaurant/data.py` | Schema and deterministic demo data (also exported to `restaurants_1000.csv`) |
 | `index.html` | Single-page UI: conversation and staff view |
-| `evals/run_evals.py` | Real-model evaluation |
+| `evals/run_evals.py` | Real-model evaluation (`--record` / `--replay` a tape of model answers) |
+| `evals/voice_evals.py`, `evals/speech_scoring.py` | The same cases with the guest's message spoken: TTS → Whisper → agent, WER |
+| `evals/recordings/` | The recorded Gemma tape that CI replays without a GPU |
+| `Dockerfile`, `docker-compose.yml` | The image and a local compose file |
 | `evals/decisions/` | The gates' labelled messages, raw answers, calibrations and grading |
 
 ## Limitations
 
-A local portfolio demo: the staff view is protected by one shared token (no accounts or roles), sessions and request limits are in memory, voice is tested with synthetic audio only (no eval on real recordings yet), and text-to-speech sends reply text to an online service. A public deployment would need HTTPS, staff accounts and persistent storage.
+A local portfolio demo: the staff view is protected by one shared token (no accounts or roles), sessions and request limits are in memory, voice is evaluated on synthesised speech only (not on real microphones, accents or noise), text-to-speech sends reply text to an online service, and the evals are small (tens of conversations per model, so intervals are wide).
 
-Architecture, data model, booking rules and gotchas are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**What production would need:** HTTPS and staff accounts with roles; sessions, limits and reservations in a shared store instead of one SQLite file and process memory; a real telephony or WebRTC channel with streaming speech and barge-in; on-premise or contracted TTS; monitoring of the gates' decisions and of handovers; and a larger evaluation set, including real recordings.
+
+Architecture, data model, booking rules and gotchas are documented in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); how the code was written, reviewed and evaluated in [docs/HOW_IT_WAS_BUILT.md](docs/HOW_IT_WAS_BUILT.md).
 
 ## License
 
