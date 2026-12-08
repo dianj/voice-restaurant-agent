@@ -4,7 +4,7 @@
 # the API): voice input then downloads it on the first voice request. Only /models leaves this stage; the two packages
 # are pinned to the versions in requirements.lock.
 # The base image by digest (multi-arch index): a rebuild gets the same OS packages; Dependabot proposes updates.
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS models
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e AS models
 ARG WHISPER_AT_BUILD=large-v3-turbo
 ENV PIP_NO_CACHE_DIR=1 HF_HOME=/models/hf
 RUN pip install "faster-whisper==1.2.1" "av==18.1.1"
@@ -13,7 +13,7 @@ RUN if [ "$WHISPER_AT_BUILD" != "none" ]; then \
     else mkdir -p /models/hf; fi
 
 # --- Stage 2: the app ---------------------------------------------------------------------------------------------
-FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+FROM python:3.15-slim@sha256:08a4c22c92b79ec821a7ad49768480039ee5b7accac3955228e75366e30abc8e
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
