@@ -17,11 +17,20 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: |
-            requirements.txt
+            requirements.lock
             requirements-dev.txt
 
+      # Exact versions with their hashes (SECURITY.md), then the test tools.
       - name: Install dependencies
-        run: pip install -r requirements.txt -r requirements-dev.txt
+        run: |
+          pip install --require-hashes -r requirements.lock
+          pip install -r requirements-dev.txt
+
+      # Fails on any known vulnerability in the locked packages (SECURITY.md).
+      - name: Audit dependencies
+        run: >-
+          pip install pip-audit==2.10.1 &&
+          pip-audit -r requirements.lock --require-hashes --disable-pip --progress-spinner off
 
       - name: Lint
         run: ruff check .
