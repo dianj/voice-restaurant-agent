@@ -7,11 +7,13 @@ import json
 import logging
 import os
 import secrets
+import sqlite3
 import tempfile
 import threading
 import uuid
 from collections import OrderedDict
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, File, Form, Header, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -252,13 +254,29 @@ def api_reservations(request: Request, x_staff_token: str | None = Header(None))
 
 @app.get("/api/health")
 def api_health():
+    """Liveness for the Docker healthcheck and CI (T25.S2): the app, LM Studio, the database and the voice stack.
+    Answers 200 also when LM Studio is down (the app itself runs); 503 when the database cannot be read. The database
+    is opened read-only, so a check never creates it; no internal addresses or paths in the answer."""
     active = model_state["active"]
     try:
         models = [m.id for m in llm_client.with_options(timeout=3, max_retries=0).models.list().data]
         llm = {"reachable": True, "model_available": active in models}
     except Exception:
         llm = {"reachable": False, "model_available": False}
-    return {"llm": llm, "model": active, "switching": model_state["switching"]}
+    try:
+        conn = sqlite3.connect(f"{Path(config.DB_PATH).as_uri()}?mode=ro", uri=True)
+        try:
+            database = {"ok": True, "restaurants": conn.execute("SELECT COUNT(*) FROM restaurants").fetchone()[0]}
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        log.exception("Health check: the database could not be read")
+        database = {"ok": False, "restaurants": None}
+    return JSONResponse({
+        "status": "ok" if database["ok"] else "degraded",
+        "llm": llm, "model": active, "switching": model_state["switching"], "database": database,
+        "voice": {"stt": config.WHISPER_MODEL_SIZE, "tts": "edge-tts"},
+    }, status_code=200 if database["ok"] else 503)
 
 
 @app.get("/api/models")
