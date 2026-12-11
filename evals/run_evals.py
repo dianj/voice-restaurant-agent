@@ -534,7 +534,7 @@ def main():
         [(model, rows)] = results.items()
         tape.meta.update(model=model, outcomes={r["case"]: r["outcome"] for r in rows})
         tape.stop()
-        print(f"Recorded {len(tape.responses)} model answers to {args.record}", flush=True)
+        print(f"Recorded {sum(map(len, tape.responses.values()))} model answers to {args.record}", flush=True)
     if args.replay:
         tape.stop()
         sys.exit(replay_verdict(tape, recorded, results[tape.meta["model"]]))
