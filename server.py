@@ -142,7 +142,9 @@ async def api_chat(request: Request, message: str = Form(""), audio: UploadFile 
             tmp.write(raw)
             tmp.close()
             # The guest can fix the speech language in the UI; "auto" lets Whisper detect it.
-            text, spoken_language = await run_in_threadpool(transcribe_audio, tmp.name, language)
+            # A short, unclear reply is read in the language the guest has been using (session["language"]).
+            text, spoken_language = await run_in_threadpool(transcribe_audio, tmp.name, language,
+                                                            session.get("language"))
         except AudioTooLong as exc:
             log.info("Voice message refused: %s", exc)
             return with_cookie({"error": f"The recording is too long. Please keep it under {config.MAX_AUDIO_SECONDS} "

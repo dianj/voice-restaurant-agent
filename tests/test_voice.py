@@ -11,8 +11,10 @@ from restaurant import config, voice
 
 
 class FakeWhisper:
-    def __init__(self, probs=None, fail_detection=False, text=" A table for two "):
+    def __init__(self, probs=None, fail_detection=False, text=" A table for two ", per_language=None):
+        """per_language: {language: (text, avg_logprob)} for clips whose language has to be decided by transcribing."""
         self.probs, self.fail_detection, self.text = probs or {}, fail_detection, text
+        self.per_language, self.transcribed = per_language or {}, []
         self.transcribe_kwargs = None
 
     def detect_language(self, audio, **kwargs):
@@ -22,13 +24,45 @@ class FakeWhisper:
 
     def transcribe(self, audio, language, **kwargs):
         self.transcribe_kwargs = {"language": language, **kwargs}
-        return [type("Segment", (), {"text": part})() for part in self.text.split("|")], None
+        self.transcribed.append(language)
+        text, logprob = self.per_language.get(language, (self.text, -1.0))
+        return [type("Segment", (), {"text": part, "avg_logprob": logprob})() for part in text.split("|")], None
 
 
-def test_language_detection_only_compares_supported_languages():
-    # Short Bulgarian clips often come back as Russian or Macedonian; only supported languages are compared.
-    assert voice.pick_supported_language(FakeWhisper({"ru": 0.5, "mk": 0.2, "bg": 0.2, "en": 0.1}), "A") == "bg"
-    assert voice.pick_supported_language(FakeWhisper({"pt": 0.6, "es": 0.3, "it": 0.1}), "A") == "es"
+def test_language_detection_is_trusted_only_when_a_supported_language_is_clear():
+    """Measured with the edge-tts test voices (2026-12-12): English clips 0.976 or more, but one-word replies in the
+    other languages were also taken for English with confidence ("Nein." en 0.74, "Sì." en 0.61, "Sí." en 0.57), and
+    short Bulgarian ones came back as Russian, Latvian, Portuguese ... with bg near zero."""
+    assert voice.pick_supported_language(FakeWhisper({"en": 0.98}), "A") == "en"
+    assert voice.pick_supported_language(FakeWhisper({"bg": 0.95, "ru": 0.03}), "A") == "bg"
+    assert voice.pick_supported_language(FakeWhisper({"en": 0.74, "es": 0.05}), "A") is None
+    assert voice.pick_supported_language(FakeWhisper({"ru": 0.5, "mk": 0.2, "bg": 0.2, "en": 0.1}), "A") is None
+    assert voice.pick_supported_language(FakeWhisper({"pt": 0.6, "es": 0.3, "it": 0.1}), "A") is None
+
+
+def test_an_unclear_clip_keeps_the_language_of_the_conversation(monkeypatch):
+    """"Nein." in a German conversation is German, "No." in a Spanish one Spanish: the words alone cannot tell."""
+    monkeypatch.setattr(faster_whisper, "decode_audio", lambda path: "AUDIO")
+    model = FakeWhisper({"en": 0.74, "es": 0.05, "de": 0.03}, text=" Nein. ")
+    monkeypatch.setattr(voice, "get_whisper_model", lambda: model)
+    assert voice.transcribe_audio("clip.webm", conversation_language="de") == ("Nein.", "de")
+    assert model.transcribed == ["de"] and model.transcribe_kwargs["initial_prompt"] == config.WHISPER_PROMPTS["de"]
+
+
+def test_a_clear_clip_can_change_the_language_of_the_conversation(monkeypatch):
+    monkeypatch.setattr(faster_whisper, "decode_audio", lambda path: "AUDIO")
+    model = FakeWhisper({"en": 0.99}, text=" A table for two, please. ")
+    monkeypatch.setattr(voice, "get_whisper_model", lambda: model)
+    assert voice.transcribe_audio("clip.webm", conversation_language="de") == ("A table for two, please.", "en")
+
+
+def test_an_unclear_first_clip_is_transcribed_in_every_language_and_the_surest_wins(monkeypatch):
+    monkeypatch.setattr(faster_whisper, "decode_audio", lambda path: "AUDIO")
+    model = FakeWhisper({"ru": 0.26, "en": 0.21, "es": 0.12, "bg": 0.0},
+                        per_language={"bg": (" Да. ", -0.2), "en": (" Duh. ", -1.1), "es": (" Da. ", -0.9)})
+    monkeypatch.setattr(voice, "get_whisper_model", lambda: model)
+    assert voice.transcribe_audio("clip.webm") == ("Да.", "bg")
+    assert sorted(model.transcribed) == sorted(config.SUPPORTED_LANGUAGES)
 
 
 def test_language_detection_failure_falls_back_to_the_primary_language():
@@ -36,7 +70,7 @@ def test_language_detection_failure_falls_back_to_the_primary_language():
 
 
 def test_transcription_detects_the_language_when_the_guest_did_not_choose(monkeypatch):
-    model = FakeWhisper({"de": 0.8, "en": 0.2}, text=" Einen Tisch | für zwei ")
+    model = FakeWhisper({"de": 0.95, "en": 0.02}, text=" Einen Tisch | für zwei ")
     monkeypatch.setattr(voice, "get_whisper_model", lambda: model)
     monkeypatch.setattr(faster_whisper, "decode_audio", lambda path: "AUDIO")
     assert voice.transcribe_audio("clip.webm", "auto") == ("Einen Tisch für zwei", "de")

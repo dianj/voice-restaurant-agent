@@ -47,6 +47,10 @@ MAX_AUDIO_SECONDS = int(os.environ.get("MAX_AUDIO_SECONDS", "60"))  # longer rec
 # Bulgarian clips are otherwise often labelled as Russian or Macedonian.
 SUPPORTED_LANGUAGES = ("en", "bg", "de", "es", "fr", "it")
 PRIMARY_LANGUAGE = "en"
+# Whisper's language guess counts only at this probability. edge-tts test voices (2026-12-12): English clips 0.976+,
+# but one-word replies in other languages were taken for English at up to 0.74. Below it: the conversation's
+# language, or on the first message the surest of the transcripts in every supported language.
+LANGUAGE_CLEAR = 0.9
 WHISPER_PROMPTS = {
     "en": "Restaurant booking: table for two, reservation, tonight, tomorrow, allergens, gluten, menu, vegetarian.",
     "bg": "Резервация в ресторант: маса за двама, резервация, довечера, утре, алергени, глутен, меню, вегетарианско. "

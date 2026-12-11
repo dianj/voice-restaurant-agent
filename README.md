@@ -2,8 +2,8 @@
 
 [![tests](https://github.com/dianj/voice-restaurant-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/dianj/voice-restaurant-agent/actions/workflows/tests.yml) ![Python 3.12](https://img.shields.io/badge/python-3.12-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-> **Complete portfolio demo** · verified 2026-12-08: 181 tests, 92 % line coverage, ruff clean; real-model evals
-> Gemma 4 26B **120/120**, Qwen 3.8 27B **118/120** (40 cases × 3 runs), spoken requests 20/20 on each; CI replays
+> **Complete portfolio demo** · verified 2026-12-12: 185 tests, 92 % line coverage, ruff clean; real-model evals
+> (2026-12-08) Gemma 4 26B **120/120**, Qwen 3.8 27B **118/120** (40 cases × 3 runs), spoken requests 20/20 on each; CI replays
 > recorded model answers without a GPU.
 
 A voice and text AI concierge for a restaurant group. Guests speak or type in English, Bulgarian, German, Spanish, French or Italian. The agent finds restaurants, answers menu and allergen questions, and books, changes or cancels tables. A staff view shows reservations as they are made.
@@ -29,7 +29,7 @@ The LLM runs locally in LM Studio and works only through validated tools: it can
 
 | Area | Details |
 |---|---|
-| **Input** | Text, or voice through the browser microphone → local faster-whisper (`large-v3-turbo`). Language detection is limited to the six supported languages, and the guest can fix their language next to the microphone when detection guesses wrong. |
+| **Input** | Text, or voice through the browser microphone → local faster-whisper (`large-v3-turbo`). Language detection is limited to the six supported languages and trusted only when clear; a short, unclear reply ("Ja.", "Sí.", "Да.") keeps the language of the conversation. The guest can also fix their language next to the microphone. |
 | **Search** | By name, cuisine, city, area, minimum rating, budget and "open at" time (handles places open past midnight). 1,000 restaurants, sorted by rating or by price. Each has a typical price per person in euros, computed from its menu. |
 | **Menu & allergens** | Every restaurant has a menu with the 14 EU-declared allergens. Dish and allergen names are stored in all six languages (Шопска салата, Schopska-Salat, …; целина, Sellerie, …), so menus are read in the guest's language without the model translating them. Everyday words ("dairy", "wheat", "shellfish") map to them. The agent names safe dishes and reminds the guest to tell the staff. |
 | **Booking rules** | Opening hours and last seating, no past dates, at most 60 days ahead, 1–20 guests (bigger groups go to a human through a callback request), 2-hour sittings that block seats, nearest free times when full. Write lock (`BEGIN IMMEDIATE`) so parallel bookings cannot overbook. Codes like `R34LST` avoid characters that look or sound alike, and the voice spells them out. |
@@ -63,7 +63,7 @@ Environment variables: `LLM_BASE_URL`, `LLM_MODEL`, `WHISPER_MODEL`, `RESTAURANT
 
 ## Testing
 
-**181 deterministic tests, about 24 s, no GPU, 92 % line coverage** (`pytest --cov`). A scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the model and the clock is frozen. CI runs them on every push.
+**185 deterministic tests, about 24 s, no GPU, 92 % line coverage** (`pytest --cov`). A scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the model and the clock is frozen. CI runs them on every push.
 
 | Suite | What it covers |
 |---|---|

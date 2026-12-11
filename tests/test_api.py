@@ -206,7 +206,7 @@ def test_chat_waits_while_the_model_is_switching(client, fake_lm):
 def test_chosen_speech_language_is_passed_to_transcription(client, fake_lm, monkeypatch):
     seen = {}
 
-    def fake_transcribe(path, language=None):
+    def fake_transcribe(path, language=None, conversation_language=None):
         seen["language"] = language
         return "Маса за двама", "bg"
 
@@ -217,6 +217,22 @@ def test_chosen_speech_language_is_passed_to_transcription(client, fake_lm, monk
     assert seen["language"] == "bg"
     assert data["user_text"] == "Маса за двама" and data["spoken_language"] == "bg"
 
+
+
+def test_the_conversation_language_reaches_transcription(client, fake_lm, monkeypatch):
+    """A short spoken reply ("Nein.") is read in the language the guest has been using (session["language"])."""
+    seen = {}
+
+    def fake_transcribe(path, language=None, conversation_language=None):
+        seen["conversation_language"] = conversation_language
+        return "Nein.", "de"
+
+    monkeypatch.setattr(server, "transcribe_audio", fake_transcribe)
+    fake_lm.script(reply="Ich habe einen Tisch für Sie.")
+    client.post("/api/chat", data={"message": "Ich möchte einen Tisch für zwei um acht."})
+    fake_lm.script(reply="Gut, dann nicht.")
+    client.post("/api/chat", files={"audio": ("speech.webm", b"x" * 2000, "audio/webm")})
+    assert seen["conversation_language"] == "de"
 
 def test_fixed_language_skips_whisper_language_detection(monkeypatch):
     import faster_whisper
@@ -229,7 +245,7 @@ def test_fixed_language_skips_whisper_language_detection(monkeypatch):
 
         def transcribe(self, audio, language, **kwargs):
             self.kwargs = {"language": language, **kwargs}
-            return [type("Segment", (), {"text": " Здравейте "})()], None
+            return [type("Segment", (), {"text": " Здравейте ", "avg_logprob": -0.2})()], None
 
     model = FakeModel()
     monkeypatch.setattr(voice, "get_whisper_model", lambda: model)

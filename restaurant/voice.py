@@ -30,29 +30,42 @@ def get_whisper_model():
         return _whisper_model
 
 
-def pick_supported_language(model, audio) -> str:
-    """Detect the spoken language, restricted to the supported ones.
+def pick_supported_language(model, audio) -> str | None:
+    """The spoken language when Whisper is clear about it (a supported one at LANGUAGE_CLEAR or more), else None.
 
-    Whisper often labels short Bulgarian clips as Russian or Macedonian, so instead of trusting the
-    top label we compare only the probabilities of the languages the agent supports.
+    Whisper labels short Bulgarian clips as Russian or Latvian and takes one-word replies in the other languages for
+    English with confidence ("Nein." en 0.74), so neither the top label nor the best supported one can be trusted for
+    them; transcribe_audio then uses the conversation's language or the transcripts.
     """
     try:
         _, _, all_probs = model.detect_language(audio, vad_filter=True)
         probs = dict(all_probs)
-        chosen = max(config.SUPPORTED_LANGUAGES, key=lambda lang: probs.get(lang, 0.0))
-        # Logged so misdetections (e.g. Bulgarian heard as Spanish) can be investigated later.
-        top = sorted(probs.items(), key=lambda item: -item[1])[:3]
-        log.info("Speech language: chose %s; supported %s; top overall %s", chosen,
-                 {lang: round(probs.get(lang, 0.0), 3) for lang in config.SUPPORTED_LANGUAGES},
-                 [(lang, round(p, 3)) for lang, p in top])
-        return chosen
     except Exception:
         log.exception("Language detection failed; using %s", config.PRIMARY_LANGUAGE)
         return config.PRIMARY_LANGUAGE
+    best = max(config.SUPPORTED_LANGUAGES, key=lambda lang: probs.get(lang, 0.0))
+    chosen = best if probs.get(best, 0.0) >= config.LANGUAGE_CLEAR else None
+    # Logged so misdetections (e.g. Bulgarian heard as Spanish) can be investigated later.
+    top = sorted(probs.items(), key=lambda item: -item[1])[:3]
+    log.info("Speech language: %s; supported %s; top overall %s", chosen or "unclear",
+             {lang: round(probs.get(lang, 0.0), 3) for lang in config.SUPPORTED_LANGUAGES},
+             [(lang, round(p, 3)) for lang, p in top])
+    return chosen
 
 
-def transcribe_audio(path: str, language: str = None):
-    """Audio file -> (text, language). A `language` chosen by the guest in the UI skips detection."""
+def _transcribe(model, audio, language: str) -> tuple[str, float]:
+    """The transcript in one language and Whisper's mean log-probability for it (higher = surer)."""
+    segments = list(model.transcribe(audio, language=language, vad_filter=True, beam_size=5,
+                                     initial_prompt=config.WHISPER_PROMPTS[language])[0])
+    text = " ".join(segment.text.strip() for segment in segments).strip()
+    score = sum(s.avg_logprob for s in segments) / len(segments) if segments else float("-inf")
+    return text, score
+
+
+def transcribe_audio(path: str, language: str = None, conversation_language: str = None):
+    """Audio file -> (text, language). A `language` chosen by the guest in the UI skips detection. When detection is
+    unclear (mostly one-word replies: "Ja.", "Sí.", "Да."), the language the guest has been using in this conversation
+    is kept; on the first message the clip is transcribed in every supported language and the surest one wins."""
     from faster_whisper import decode_audio
     # Decode first and measure: 15 MB of Opus is about an hour of speech, which Whisper on the CPU would grind through.
     audio = decode_audio(path)
@@ -61,10 +74,16 @@ def transcribe_audio(path: str, language: str = None):
     model = get_whisper_model()
     if language not in config.SUPPORTED_LANGUAGES:
         language = pick_supported_language(model, audio)
-    segments, _ = model.transcribe(audio, language=language, vad_filter=True, beam_size=5,
-                                   initial_prompt=config.WHISPER_PROMPTS[language])
-    text = " ".join(segment.text.strip() for segment in segments).strip()
-    return text, language
+        if language is None and conversation_language in config.SUPPORTED_LANGUAGES:
+            language = conversation_language
+            log.info("Speech language: unclear, kept the conversation's %s", language)
+    if language:
+        return _transcribe(model, audio, language)[0], language
+    results = {lang: _transcribe(model, audio, lang) for lang in config.SUPPORTED_LANGUAGES}
+    language = max(config.SUPPORTED_LANGUAGES, key=lambda lang: results[lang][1])
+    log.info("Speech language: %s by transcript score; %s", language,
+             {lang: round(score, 2) for lang, (_, score) in results.items()})
+    return results[language][0], language
 
 
 # Short, frequent words per language, used to pick the TTS voice for a typed (not spoken) conversation. The second

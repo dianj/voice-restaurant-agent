@@ -108,7 +108,7 @@ def test_a_recording_over_a_minute_is_refused_after_decoding(tmp_path, monkeypat
 
 
 def test_a_too_long_recording_gets_a_friendly_413(monkeypatch):
-    def too_long(path, language):
+    def too_long(path, language, conversation_language=None):
         raise voice.AudioTooLong(95.0)
 
     monkeypatch.setattr(server, "transcribe_audio", too_long)
