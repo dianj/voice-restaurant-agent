@@ -1,10 +1,10 @@
 # Tested versions; the upper bounds keep the next major release from breaking a fresh install.
-fastapi>=0.165,<1
-uvicorn>=0.54,<1
+fastapi>=0.165.2,<1
+uvicorn>=0.55.0,<1
 python-multipart>=0.0.34,<0.1
-openai>=3.57,<4
+openai>=3.65.0,<4
 faster-whisper>=1.2.1,<2
 av<19  # faster-whisper 1.2.x passes metadata_errors, removed in PyAV 19
-edge-tts>=7.3,<8
+edge-tts>=7.4.2,<8
 httpx>=0.28.1,<1
 tzdata>=2024.1  # time zones of the five cities (Windows has no system database)
