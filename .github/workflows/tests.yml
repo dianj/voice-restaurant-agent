@@ -84,13 +84,19 @@ jobs:
       - uses: docker/setup-buildx-action@v4
 
       # Whisper (1.6 GB) is left out here: this job checks the image and the API, not voice input.
+      - name: Date for the apt refresh (Dockerfile APT_REFRESH)
+        id: day
+        run: echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+
       - name: Build the image
         uses: docker/build-push-action@v7
         with:
           context: .
           load: true
           tags: restaurant
-          build-args: WHISPER_AT_BUILD=none
+          build-args: |
+            WHISPER_AT_BUILD=none
+            APT_REFRESH=${{ steps.day.outputs.day }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
