@@ -95,9 +95,10 @@
     tr.fresh { animation: flash 2.5s ease-out; }
     @keyframes flash { from { background: rgba(232,163,61,.25); } to { background: transparent; } }
     .badge { font-size: calc(var(--fs) - 5px); padding: 2px 7px; border-radius: 999px; background: rgba(95,179,122,.15); color: var(--ok); }
-    .badge.cancelled { background: rgba(224,108,90,.15); color: var(--bad); }
+    .badge.cancelled { background: rgba(224,108,90,.15); color: #ec8676; }  /* lighter than --bad: 4.35 -> 5.5:1 (axe) */
     .badge.changed { background: rgba(230,180,80,.15); color: var(--accent); margin-left: 4px; }
-    tr.cancelled td:not(:last-child) { opacity: .5; text-decoration: line-through; }
+    /* Cancelled rows: muted and struck through, not faded (opacity broke the 4.5:1 contrast; axe). */
+    tr.cancelled td:not(:last-child), tr.cancelled td.code { color: var(--muted); text-decoration: line-through; }
     .empty { color: var(--muted); padding: 30px 8px; text-align: center; }
     @media (max-width: 900px) { .app { grid-template-columns: 1fr; height: auto; } .chat { height: 100vh; } }
 </style>
@@ -125,9 +126,9 @@
             </select>
             <span class="font-controls" role="group" aria-label="Text size">
                 <span>Text</span>
-                <button class="ghost" id="fontSmaller" type="button" title="Smaller text" aria-label="Smaller text">A−</button>
+                <button class="ghost" id="fontSmaller" type="button" title="Smaller text" aria-label="A− smaller text">A−</button>
                 <span id="fontSizeLabel" aria-live="polite">16px</span>
-                <button class="ghost" id="fontLarger" type="button" title="Larger text" aria-label="Larger text">A+</button>
+                <button class="ghost" id="fontLarger" type="button" title="Larger text" aria-label="A+ larger text">A+</button>
             </span>
             <span class="spacer"></span>
             <button class="ghost" id="newChat" type="button">New conversation</button>

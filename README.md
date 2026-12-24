@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/dianj/voice-restaurant-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/dianj/voice-restaurant-agent/actions/workflows/tests.yml) ![Python 3.12](https://img.shields.io/badge/python-3.12-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
-> **Complete portfolio demo** · verified 2026-12-12: 185 tests, 92 % line coverage, ruff clean; real-model evals
+> **Complete portfolio demo** · verified 2026-12-24: 187 tests, 92 % line coverage, ruff clean; real-model evals
 > (2026-12-08) Gemma 4 26B **120/120**, Qwen 3.8 27B **118/120** (40 cases × 3 runs), spoken requests 20/20 on each; CI replays
 > recorded model answers without a GPU.
 
@@ -37,7 +37,7 @@ The LLM runs locally in LM Studio and works only through validated tools: it can
 | **Handover to a human** | For events, groups over 20 and anything it cannot do, the agent collects a name, a phone number or email and what it is about, reads them back and, after a yes (checked in code: the name and contact were read back, then the same yes gate as a cancel), saves a callback request that appears in the staff view. It never says it "transferred" a call: an earlier version promised an events team that did not exist. |
 | **Voice output** | edge-tts with a male or female voice per language (online Microsoft service). |
 | **Models** | Switch between Gemma 4 26B and Qwen 3.8 27B in the UI. Only one fits in GPU memory, so the app unloads one and loads the other through the LM Studio REST API, and never while a guest is waiting for a reply. |
-| **Accessibility** | A− / A+ text size (12–24 px) for the conversation and the staff view, remembered per browser. |
+| **Accessibility** | A− / A+ text size (12–24 px) for the conversation and the staff view, remembered per browser; both views pass an axe-core WCAG 2.1 A/AA check (0 violations). |
 | **Access** | The staff view (names, phone numbers, allergy notes, callback contacts) needs a staff token (`STAFF_TOKEN`, or a random one printed at start); a code alone never shows the notes. Requests per address are limited (60 chat or speech per minute, 10 wrong staff tokens), a request without a session cannot push a guest's session out, and recordings over 60 s are refused after decoding. |
 | **Robustness** | Per-browser sessions, bounded history, one turn at a time per session. A failed LLM call leaves no half-finished tool exchange. Internal errors are logged and never shown to the guest. |
 
@@ -63,7 +63,7 @@ Environment variables: `LLM_BASE_URL`, `LLM_MODEL`, `WHISPER_MODEL`, `RESTAURANT
 
 ## Testing
 
-**185 deterministic tests, about 24 s, no GPU, 92 % line coverage** (`pytest --cov`). A scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the model and the clock is frozen. CI runs them on every push.
+**187 deterministic tests, about 25 s, no GPU, 92 % line coverage** (`pytest --cov`). A scripted fake of LM Studio (`tests/fake_lmstudio.py`) replaces the model and the clock is frozen. CI runs them on every push.
 
 | Suite | What it covers |
 |---|---|
@@ -76,6 +76,7 @@ Environment variables: `LLM_BASE_URL`, `LLM_MODEL`, `WHISPER_MODEL`, `RESTAURANT
 | `tests/test_booking_gate.py` (21), `tests/test_wants_human_gate.py` (8), `tests/decide/` (23) | The gates: policy bands, a yes to another question, only the last offer, two-step cancel and callback, calibration CLI |
 | `tests/test_voice.py` (22) | Speech language limited to the six supported ones, short Spanish, French and Italian replies with their own voice, the guest's choice skipping detection, Whisper loaded once on the CPU, the TTS voice for a typed conversation, Markdown not read aloud and reservation codes spelled out, TTS voice per language and gender, retries and a timeout per attempt (fake Whisper and edge-tts, no network) |
 | `tests/e2e/test_ui.py` (17, Playwright) | Staff sign-in, tool chips, typing indicator, model output rendered as text (XSS), staff view after booking, changing and cancelling, callback requests, new conversation, outage message, TTS language, model selector and status, text size, speech language |
+| `tests/e2e/test_axe.py` (2, Playwright) | axe-core 4.14.1 (vendored, MPL-2.0) WCAG 2.1 A/AA on the start view and the staff sign-in, and on a conversation with tool arguments open next to new, changed and cancelled reservations, callback requests and the outage message |
 
 ```bash
 pip install -r requirements-dev.txt
